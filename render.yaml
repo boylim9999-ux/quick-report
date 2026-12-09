@@ -1,0 +1,19 @@
+# Render Blueprint — ເຊີບເວີ Quick Report API (ແຜນຟຣີ)
+services:
+  - type: web
+    name: quick-report-api
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: ADMIN_KEY
+        generateValue: true

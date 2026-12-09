@@ -54,7 +54,7 @@ function modal(title, text) {
 function header() {
   return `<header class="topbar">
     <button class="icon-btn" aria-label="Menu" data-go="profile">${icon.menu}</button>
-    <div class="title"><h1>${esc(t('appTitle'))}</h1><p>${esc(t('tagline'))}</p></div>
+    <div class="title"><h1><img src="/icon.svg" alt="" width="26" height="26">${esc(t('appTitle'))}</h1><p>${esc(t('tagline'))}</p></div>
     <button class="icon-btn bell" aria-label="Notifications" data-go="reports">${icon.bell}<span class="dot"></span></button>
   </header>`;
 }

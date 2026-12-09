@@ -69,6 +69,17 @@ npm start
 - Android Emulator: `http://10.0.2.2:3000` (ຄ່າເລີ່ມຕົ້ນ)
 - ໃຊ້ຈິງ: ເອົາໂຟນເດີ `server` ຂຶ້ນ VPS ຫຼື hosting ທີ່ຮອງຮັບ Node.js ແລ້ວໃຊ້ `https://…`
 
+## 3.1 ໃຊ້ງານຈິງເທິງອິນເຕີເນັດ (ຟຣີ): Supabase + Render
+
+1. **Supabase** (supabase.com) → New project → **SQL Editor** → ວາງ `server/supabase.sql` → Run
+2. Supabase → Project Settings → **API Keys**: ກ໊ອບ **Project URL** ແລະ **service_role / secret key** (ຫ້າມເປີດເຜີຍ key ນີ້)
+3. **Render** (render.com) → ເຂົ້າສູ່ລະບົບດ້ວຍ GitHub → New → **Blueprint** → ເລືອກ repo `quick-report`
+4. ໃສ່ `SUPABASE_URL` ແລະ `SUPABASE_SERVICE_KEY` → Deploy
+5. ໄດ້ທີ່ຢູ່ເຊັ່ນ `https://quick-report-api.onrender.com` → ໃສ່ໃນແອັບ (Profile) ຫຼື ໃນ GitHub → Settings → Secrets and variables → Actions → Variables → `API_URL`
+6. ລະຫັດຜູ້ດູແລ (`ADMIN_KEY`) ເບິ່ງໄດ້ໃນ Render → Environment. ໜ້າເຈົ້າໜ້າທີ່: `https://…onrender.com/admin/`
+
+ເຊີບເວີຟຣີຂອງ Render ຈະນອນຫຼັບ ຫຼັງບໍ່ມີຄົນໃຊ້ 15 ນາທີ. ການເປີດຄັ້ງທຳອິດອາດຊ້າ ~1 ນາທີ.
+
 ## 4. ທົດລອງແອັບໃນຄອມ (ບໍ່ຕ້ອງມີໂທລະສັບ)
 
 ```bash

@@ -1,4 +1,5 @@
 // ການເຊື່ອມຕໍ່ API / API client
+// ລໍຖ້າໄດ້ເຖິງ 60 ວິນາທີ ເພາະເຊີບເວີຟຣີຂອງ Render ອາດກຳລັງຕື່ນ
 // ທີ່ຢູ່ເຊີບເວີຕັ້ງໄດ້ໃນໜ້າ Profile ໂດຍບໍ່ຕ້ອງ build ແອັບໃໝ່.
 import { Preferences } from '@capacitor/preferences';
 
@@ -26,7 +27,7 @@ export async function deviceId() {
 
 async function request(path, options = {}) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 20000);
+  const timer = setTimeout(() => ctrl.abort(), 60000);
   try {
     const res = await fetch((await base()) + path, { ...options, signal: ctrl.signal });
     const body = await res.json().catch(() => ({}));
