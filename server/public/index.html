@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Report — ໜ້າເຈົ້າໜ້າທີ່ / Admin</title>
+<style>
+  body{margin:0;font-family:system-ui,'Noto Sans Lao',sans-serif;background:#F3F6FB;color:#0F1B2D}
+  header{background:#0B5CD6;color:#fff;padding:14px 20px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  header h1{margin:0;font-size:18px;flex:1}
+  input,select,button{font:inherit;min-height:40px;border-radius:8px;border:1px solid #DCE3EE;padding:0 10px}
+  button{background:#fff;color:#0B5CD6;font-weight:600;cursor:pointer}
+  main{padding:16px 20px;overflow-x:auto}
+  table{width:100%;border-collapse:collapse;background:#fff;border-radius:12px;overflow:hidden;min-width:720px}
+  th,td{padding:10px;border-bottom:1px solid #DCE3EE;text-align:left;font-size:14px;vertical-align:top}
+  th{background:#EAF1FD}
+  img{width:90px;height:68px;object-fit:cover;border-radius:6px}
+  a{color:#0B5CD6}
+</style>
+</head>
+<body>
+<header>
+  <h1>Quick Report — ໜ້າເຈົ້າໜ້າທີ່ / Admin</h1>
+  <label for="key" style="font-size:14px">Admin key</label>
+  <input id="key" type="password" placeholder="ADMIN_KEY">
+  <select id="filter" aria-label="Status filter">
+    <option value="">ທັງໝົດ / All</option><option value="new">ໃໝ່ / New</option>
+    <option value="in_progress">ກຳລັງແກ້ໄຂ / In progress</option><option value="resolved">ແກ້ໄຂແລ້ວ / Resolved</option>
+  </select>
+  <button id="reload">ໂຫຼດໃໝ່ / Reload</button>
+</header>
+<main><table><thead><tr><th>#</th><th>ຮູບ / Photo</th><th>ປະເພດ / Category</th><th>ລາຍລະອຽດ / Details</th><th>ຕຳແໜ່ງ / Location</th><th>ວັນທີ / Date</th><th>ສະຖານະ / Status</th></tr></thead>
+<tbody id="rows"></tbody></table></main>
+<script>
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+let cats = {};
+async function load() {
+  if (!Object.keys(cats).length) (await (await fetch('/api/categories')).json()).forEach(c => cats[c.code] = c.name_lo + ' / ' + c.name_en);
+  const q = document.getElementById('filter').value;
+  const rows = await (await fetch('/api/reports?limit=500' + (q ? '&status=' + q : ''))).json();
+  document.getElementById('rows').innerHTML = rows.map(r => `<tr>
+    <td>${r.id}</td>
+    <td>${r.photo_path ? `<a href="${esc(r.photo_path)}" target="_blank"><img src="${esc(r.photo_path)}" alt="report ${r.id}"></a>` : ''}</td>
+    <td>${esc(cats[r.category] || r.category)}</td>
+    <td>${esc(r.description)}</td>
+    <td><a target="_blank" href="https://www.openstreetmap.org/?mlat=${r.latitude}&mlon=${r.longitude}#map=18/${r.latitude}/${r.longitude}">${r.latitude.toFixed(5)}, ${r.longitude.toFixed(5)}</a></td>
+    <td>${esc(r.created_at)}</td>
+    <td><select aria-label="Status of report ${r.id}" data-id="${r.id}">
+      ${['new','in_progress','resolved'].map(s => `<option value="${s}" ${s===r.status?'selected':''}>${s}</option>`).join('')}
+    </select></td></tr>`).join('');
+}
+document.getElementById('rows').addEventListener('change', async (e) => {
+  const id = e.target.dataset.id; if (!id) return;
+  const res = await fetch(`/api/reports/${id}/status`, { method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('key').value },
+    body: JSON.stringify({ status: e.target.value }) });
+  if (!res.ok) { alert('ບໍ່ສຳເລັດ / Failed: ' + (await res.json()).error); load(); }
+});
+document.getElementById('reload').onclick = load;
+document.getElementById('filter').onchange = load;
+load();
+</script>
+</body>
+</html>
