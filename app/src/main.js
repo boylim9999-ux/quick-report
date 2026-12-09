@@ -7,9 +7,11 @@ import { Geolocation } from '@capacitor/geolocation';
 import { t, setLang, getLang } from './i18n.js';
 import { icon, catIcon } from './icons.js';
 import * as api from './api.js';
+import { PROVINCES, reverseGeocode } from './address.js';
 
 // ຈຸດເລີ່ມຕົ້ນ: ນະຄອນຫຼວງວຽງຈັນ / default centre: Vientiane
 const VIENTIANE = [17.9757, 102.6331];
+const APP_VERSION = '1.1';
 const FALLBACK_CATS = ['road', 'traffic_light', 'water_leak', 'drain', 'garbage', 'streetlight', 'flood', 'other'];
 const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTR = '&copy; OpenStreetMap';
@@ -20,6 +22,7 @@ const state = {
   showAllCats: false,
   cat: 'road',
   desc: '',
+  province: '', district: '', village: '', addrEdited: false, addrLooking: false,
   lat: null, lng: null, locStatus: 'locating',
   photoBlob: null, photoUrl: '',
   sending: false,
@@ -53,13 +56,13 @@ function modal(title, text) {
 /* ---------- layout ---------- */
 function header() {
   return `<header class="topbar">
-    <button class="icon-btn" aria-label="Menu" data-go="profile">${icon.menu}</button>
+    <button class="icon-btn" aria-label="${esc(t('about'))}" id="menuBtn">${icon.menu}</button>
     <div class="title"><h1><img src="/icon.svg" alt="" width="26" height="26">${esc(t('appTitle'))}</h1><p>${esc(t('tagline'))}</p></div>
-    <button class="icon-btn bell" aria-label="Notifications" data-go="reports">${icon.bell}<span class="dot"></span></button>
+    <button class="lang-btn" id="langBtn" aria-label="${esc(t('language'))}">${getLang() === 'lo' ? 'EN' : 'ລາວ'}</button>
   </header>`;
 }
 function nav() {
-  const items = [['home', icon.home, 'home'], ['reports', icon.reports, 'myReports'], ['map', icon.map, 'map'], ['profile', icon.user, 'profile']];
+  const items = [['home', icon.home, 'home'], ['reports', icon.reports, 'myReports'], ['map', icon.map, 'map']];
   return `<nav class="tabbar" aria-label="Main">${items.map(([id, ic, key]) =>
     `<button data-go="${id}" class="${state.tab === id ? 'on' : ''}" ${state.tab === id ? 'aria-current="page"' : ''}>${ic}<span>${esc(t(key))}</span></button>`).join('')}</nav>`;
 }
@@ -74,6 +77,22 @@ function homeView() {
       <div class="map-wrap"><div id="homeMap" class="map"></div>
         <button class="locate" id="locateBtn" aria-label="Use my current location">${icon.locate}</button></div>
       <button class="loc-row" id="locRow">${icon.pin}<span class="grow"><b>${esc(t('currentLocation'))}</b>${loc}</span>${icon.chevron}</button>
+    </section>
+
+    <section class="block">
+      <div class="row-head"><h2>${esc(t('address'))}</h2>
+        <span class="muted small" id="addrHint">${esc(t(state.addrLooking ? 'addrLooking' : 'addrAuto'))}</span></div>
+      <div class="addr">
+        <label for="province">${esc(t('province'))} <span class="req">*</span></label>
+        <select id="province">
+          <option value="">${esc(t('chooseProvince'))}</option>
+          ${PROVINCES.map(([lo, en]) => `<option value="${esc(lo)}" ${state.province === lo ? 'selected' : ''}>${esc(getLang() === 'lo' ? lo : en)}</option>`).join('')}
+        </select>
+        <label for="district">${esc(t('district'))} <span class="req">*</span></label>
+        <input id="district" maxlength="60" value="${esc(state.district)}" placeholder="${esc(t('districtPh'))}">
+        <label for="village">${esc(t('village'))}</label>
+        <input id="village" maxlength="60" value="${esc(state.village)}" placeholder="${esc(t('villagePh'))}">
+      </div>
     </section>
 
     <section class="block">
@@ -102,6 +121,17 @@ function homeView() {
       <input type="file" id="fileInput" accept="image/*" capture="environment" hidden>
     </section>
 
+    <section class="block">
+      <div class="row-head"><h2>${esc(t('contact'))} <span class="muted">${esc(t('optional'))}</span></h2></div>
+      <div class="addr">
+        <label for="cName">${esc(t('nameShort'))}</label>
+        <input id="cName" maxlength="100" autocomplete="name" value="${esc(state.name)}" placeholder="${esc(t('namePh'))}">
+        <label for="cPhone">${esc(t('phoneShort'))}</label>
+        <input id="cPhone" type="tel" maxlength="30" autocomplete="tel" value="${esc(state.phone)}" placeholder="020 xxxx xxxx">
+      </div>
+      <span class="muted small">${esc(t('profileHint'))}</span>
+    </section>
+
     <button class="btn-primary submit" id="submitBtn" ${state.sending ? 'disabled' : ''}>${icon.send}${esc(t(state.sending ? 'sending' : 'submit'))}</button>
   </main>`;
 }
@@ -117,6 +147,7 @@ function reportsView() {
       ${r.photo_path ? `<img src="${esc(r._photo)}" alt="" loading="lazy">` : ''}
       <div class="grow"><div class="row-head"><b>${esc(t('cat_' + r.category))}</b>${statusBadge(r.status)}</div>
       <p>${esc(r.description || '')}</p>
+      ${r.province ? `<span class="muted small">${esc([r.village && t('village') + ' ' + r.village, r.district && t('district') + ' ' + r.district, r.province].filter(Boolean).join(', '))}</span><br>` : ''}
       <span class="muted small">${esc(new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleString(getLang() === 'lo' ? 'lo-LA' : 'en-GB'))}</span></div>
     </article>`).join('');
   return `<main class="content"><h2 class="page-h">${esc(t('myReports'))}</h2>${body}</main>`;
@@ -126,32 +157,23 @@ function mapView() {
   return `<main class="content full"><div id="allMap" class="map big"></div></main>`;
 }
 
-function profileView() {
-  const lang = getLang();
-  return `<main class="content">
-    <h2 class="page-h">${esc(t('profile'))}</h2>
-    <section class="card form">
-      <span class="h2">${esc(t('language'))}</span>
-      <div class="seg" role="group" aria-label="${esc(t('language'))}">
-        <button data-lang="lo" class="${lang === 'lo' ? 'on' : ''}" aria-pressed="${lang === 'lo'}">ລາວ</button>
-        <button data-lang="en" class="${lang === 'en' ? 'on' : ''}" aria-pressed="${lang === 'en'}">English</button>
-      </div>
-      <label for="name">${esc(t('yourName'))}</label><input id="name" value="${esc(state.name)}">
-      <label for="phone">${esc(t('phone'))}</label><input id="phone" type="tel" value="${esc(state.phone)}">
-      <label for="apiUrl">${esc(t('serverUrl'))}</label><input id="apiUrl" type="url" value="${esc(state.apiUrl)}">
-      <span class="muted small">${esc(t('serverHint'))}</span>
-      <p class="mode-badge">${esc(t('mode_' + state.mode))}</p>
-      <div class="btn-row"><button class="btn-primary" id="saveBtn">${esc(t('save'))}</button>
-        <button class="btn-ghost" id="testBtn">${esc(t('testConn'))}</button></div>
-    </section>
-  </main>`;
+function showAbout() {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-bg';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('about'))}">
+    <h2>${esc(t('about'))}</h2><p>${esc(t('aboutText'))}</p>
+    <h2>${esc(t('privacy'))}</h2><p style="white-space:pre-line">${esc(t('privacyText'))}</p>
+    <p class="muted small">${esc(t('version'))} ${APP_VERSION}</p>
+    <button class="btn-primary">${esc(t('close'))}</button></div>`;
+  wrap.addEventListener('click', (e) => { if (e.target === wrap || e.target.tagName === 'BUTTON') wrap.remove(); });
+  document.body.appendChild(wrap);
 }
 
 /* ---------- render ---------- */
 function render() {
   maps.forEach((m) => m.remove());
   maps = [];
-  const views = { home: homeView, reports: reportsView, map: mapView, profile: profileView };
+  const views = { home: homeView, reports: reportsView, map: mapView };
   $('#app').innerHTML = header() + views[state.tab]() + nav();
   bind();
   if (state.tab === 'home') initHomeMap();
@@ -186,6 +208,33 @@ function setLocation(lat, lng) {
   state.lat = lat; state.lng = lng; state.locStatus = 'ok';
   const row = $('#locRow .grow .muted');
   if (row) row.textContent = `${t('lat')} ${lat.toFixed(4)}, ${t('lng')} ${lng.toFixed(4)}`;
+  lookupAddress(lat, lng);
+}
+
+// ຕື່ມແຂວງ/ເມືອງ/ບ້ານ ອັດຕະໂນມັດ (ບໍ່ທັບສິ່ງທີ່ຜູ້ໃຊ້ພິມເອງ)
+let addrTimer = null;
+function lookupAddress(lat, lng) {
+  if (state.addrEdited) return;
+  clearTimeout(addrTimer);
+  addrTimer = setTimeout(async () => {
+    state.addrLooking = true; updateAddrHint();
+    const a = await reverseGeocode(lat, lng);
+    state.addrLooking = false;
+    if (a && !state.addrEdited) {
+      state.province = a.province || state.province;
+      state.district = a.district || state.district;
+      state.village = a.village || state.village;
+      if (state.tab === 'home') {
+        const set = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
+        set('province', state.province); set('district', state.district); set('village', state.village);
+      }
+    }
+    updateAddrHint();
+  }, 600);
+}
+function updateAddrHint() {
+  const h = $('#addrHint');
+  if (h) h.textContent = t(state.addrLooking ? 'addrLooking' : 'addrAuto');
 }
 
 async function locate(recenter = true) {
@@ -217,9 +266,11 @@ function setPhoto(blob) {
 async function submit() {
   if (!state.photoBlob) return toast(t('needPhoto'), 'err');
   if (state.lat == null) return toast(t('needLocation'), 'err');
+  if (!state.province || !state.district.trim()) return toast(t('needAddress'), 'err');
   state.sending = true; render();
   try {
-    await api.createReport({ category: state.cat, description: state.desc, lat: state.lat, lng: state.lng, photoBlob: state.photoBlob, name: state.name, phone: state.phone });
+    await api.createReport({ category: state.cat, description: state.desc, lat: state.lat, lng: state.lng, photoBlob: state.photoBlob, name: state.name.trim(), phone: state.phone.trim(),
+      province: state.province, district: state.district.trim(), village: state.village.trim() });
     toast(t('sent'), 'ok');
     state.desc = ''; state.photoBlob = null; state.photoUrl = ''; state.reports = null;
   } catch (e) {
@@ -248,32 +299,26 @@ async function go(tab) {
 
 function bind() {
   document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => go(b.dataset.go)));
+  $('#menuBtn').onclick = showAbout;
+  $('#langBtn').onclick = async () => {
+    const next = getLang() === 'lo' ? 'en' : 'lo';
+    setLang(next); await api.setSetting('lang', next); render();
+  };
   if (state.tab === 'home') {
     document.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { state.cat = b.dataset.cat; render(); }));
     $('#seeAll').onclick = () => { state.showAllCats = !state.showAllCats; render(); };
     $('#desc').oninput = (e) => { state.desc = e.target.value; $('#count').textContent = `${state.desc.length}/200`; };
     $('#tips').onclick = () => modal(t('photoTips'), t('tipsText'));
+    $('#cName').oninput = (e) => { state.name = e.target.value; api.setSetting('name', state.name.trim()); };
+    $('#cPhone').oninput = (e) => { state.phone = e.target.value; api.setSetting('phone', state.phone.trim()); };
+    $('#province').onchange = (e) => { state.province = e.target.value; state.addrEdited = true; };
+    $('#district').oninput = (e) => { state.district = e.target.value; state.addrEdited = true; };
+    $('#village').oninput = (e) => { state.village = e.target.value; state.addrEdited = true; };
     $('#photoBtn').onclick = takePhoto;
     $('#fileInput').onchange = (e) => e.target.files[0] && setPhoto(e.target.files[0]);
     $('#locateBtn').onclick = () => locate(true);
     $('#locRow').onclick = () => locate(true);
     $('#submitBtn').onclick = submit;
-  }
-  if (state.tab === 'profile') {
-    document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', async () => {
-      setLang(b.dataset.lang); await api.setSetting('lang', b.dataset.lang); render();
-    }));
-    $('#saveBtn').onclick = async () => {
-      state.name = $('#name').value.trim(); state.phone = $('#phone').value.trim(); state.apiUrl = $('#apiUrl').value.trim();
-      await Promise.all([api.setSetting('name', state.name), api.setSetting('phone', state.phone), api.setSetting('apiUrl', state.apiUrl)]);
-      state.mode = await api.mode();
-      toast(t('saved'), 'ok');
-      render();
-    };
-    $('#testBtn').onclick = async () => {
-      await api.setSetting('apiUrl', $('#apiUrl').value.trim());
-      try { await api.health(); toast(t('connOk'), 'ok'); } catch { toast(t('connFail'), 'err'); }
-    };
   }
 }
 

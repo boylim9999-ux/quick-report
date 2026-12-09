@@ -31,7 +31,7 @@ export async function deviceId() {
 const uuid = () => crypto.randomUUID?.() || String(Date.now()) + Math.random().toString(16).slice(2);
 const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 19).replace('T', ' ') : d);
 const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
-const LIST_COLS = 'id, category, description, latitude, longitude, photo_path, status, created_at, updated_at';
+const LIST_COLS = 'id, category, description, latitude, longitude, province, district, village, photo_path, status, created_at, updated_at';
 
 /* ---------- ໂໝດທົດລອງ (ໃນໂທລະສັບ) / local demo mode ---------- */
 export async function mode() {
@@ -100,14 +100,14 @@ export async function listReports(params = {}) {
   return request('/api/reports?' + new URLSearchParams(params));
 }
 
-export async function createReport({ category, description, lat, lng, photoBlob, name, phone }) {
+export async function createReport({ category, description, lat, lng, photoBlob, name, phone, province, district, village }) {
   if ((await mode()) === 'local') {
     const all = await localAll();
     const now = fmt(new Date());
     all.unshift({
       id: (all[0]?.id || 0) + 1, category, description: (description || '').slice(0, 200),
       latitude: lat, longitude: lng, photo_path: await shrinkPhoto(photoBlob),
-      status: 'new', created_at: now, updated_at: now,
+      province, district, village, status: 'new', created_at: now, updated_at: now,
     });
     await setSetting('localReports', JSON.stringify(all.slice(0, 50)));
     return { ok: true };
@@ -119,6 +119,7 @@ export async function createReport({ category, description, lat, lng, photoBlob,
     must(await sb.from('reports').insert({
       category, description: (description || '').slice(0, 200), latitude: lat, longitude: lng, photo_path,
       device_id: await deviceId(), reporter_name: name || null, reporter_phone: phone || null,
+      province: province || null, district: district || null, village: village || null,
     }));
     return { ok: true };
   }
@@ -130,6 +131,7 @@ export async function createReport({ category, description, lat, lng, photoBlob,
   fd.append('device_id', await deviceId());
   if (name) fd.append('reporter_name', name);
   if (phone) fd.append('reporter_phone', phone);
+  for (const [k, v] of Object.entries({ province, district, village })) if (v) fd.append(k, v);
   fd.append('photo', photoBlob, 'photo.jpg');
   return request('/api/reports', { method: 'POST', body: fd });
 }

@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="lo">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ລາຍງານດ່ວນ — ໜ້າເຈົ້າໜ້າທີ່</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Lao:wght@400;500;600;700&display=swap">
+<style>
+/* ໜ້າເຈົ້າໜ້າທີ່ (Admin) ຂອງແອັບ Quick Report
+   ເປີດໄຟລ໌ນີ້ໃນ Chrome ໄດ້ໂດຍກົງ. ຂໍ້ມູນມາຈາກ Supabase. */
+:root{--accent:#0B5CD6;--soft:#EAF1FD;--ink:#0F1B2D;--muted:#4A5568;--line:#DCE3EE;--bg:#F3F6FB;--card:#fff;
+  --new:#C62828;--new-bg:#FDE8E8;--prog:#8A4B00;--prog-bg:#FFF1DB;--done:#17663A;--done-bg:#E1F5E9}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 'Noto Sans Lao',system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ເຂົ້າສູ່ລະບົບ */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px}
+.login form{width:min(380px,100%);background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgba(15,27,45,.08)}
+.logo{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.logo h1{margin:0;font-size:22px;color:var(--accent)}
+.login label{font-weight:600;font-size:14px;margin-top:6px}
+.login input{min-height:46px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px}
+.btn{min-height:44px;border:0;border-radius:10px;background:var(--accent);color:#fff;font-weight:600;padding:0 16px}
+.btn.ghost{background:#fff;color:var(--accent);border:1px solid var(--line)}
+.btn:disabled{opacity:.6}
+.err{color:var(--new);font-size:14px;min-height:20px;margin:0}
+
+/* ສ່ວນຫົວ */
+header{position:sticky;top:0;z-index:1000;background:var(--card);border-bottom:1px solid var(--line);padding:10px max(3vw,14px);display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header .logo{margin:0;flex:1}
+header .logo h1{font-size:19px}
+.who{font-size:13px;color:var(--muted)}
+.stats{display:flex;gap:10px;flex-wrap:wrap;padding:14px max(3vw,14px) 0}
+.stat{flex:1 1 140px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.stat b{display:block;font-size:28px;line-height:1.1}
+.stat span{font-size:13px;color:var(--muted)}
+.stat.new b{color:var(--new)}.stat.prog b{color:var(--prog)}.stat.done b{color:var(--done)}
+
+/* ຕົວກອງ */
+.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:12px max(3vw,14px)}
+.chip{min-height:40px;border:1px solid var(--line);background:#fff;border-radius:20px;padding:0 14px;font-weight:600;font-size:14px}
+.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
+.filters select,.filters input{min-height:40px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff;font-size:15px}
+.filters input{flex:1 1 180px}
+
+/* ລາຍການ + ແຜນທີ່ */
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;padding:0 max(3vw,14px) 24px}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}#map{order:-1}}
+#map{height:calc(100vh - 250px);min-height:340px;border-radius:16px;border:1px solid var(--line);position:sticky;top:120px;z-index:0}
+@media(max-width:900px){#map{position:static;height:320px}}
+.list{display:flex;flex-direction:column;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px}
+.item.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.thumb{width:96px;height:96px;border-radius:10px;object-fit:cover;background:#E6EEFB;border:0;padding:0;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
+.top b{font-size:16px}
+.badge{font-size:12px;font-weight:700;border-radius:12px;padding:2px 10px;white-space:nowrap}
+.badge.new{background:var(--new-bg);color:var(--new)}.badge.in_progress{background:var(--prog-bg);color:var(--prog)}.badge.resolved{background:var(--done-bg);color:var(--done)}
+.desc{margin:4px 0;font-size:14px}
+.meta{font-size:12.5px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 12px}
+.meta a{color:var(--accent)}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.actions button{min-height:36px;border-radius:9px;border:1px solid var(--line);background:#fff;font-size:13px;font-weight:600;padding:0 10px}
+.actions button.on{color:#fff}
+.actions .s-new.on{background:var(--new);border-color:var(--new)}
+.actions .s-in_progress.on{background:#C77700;border-color:#C77700}
+.actions .s-resolved.on{background:var(--done);border-color:var(--done)}
+.actions .del{margin-inline-start:auto;color:var(--new)}
+.empty{text-align:center;color:var(--muted);padding:40px 10px;background:var(--card);border:1px dashed var(--line);border-radius:14px}
+
+/* ກ່ອງຮູບ ແລະ ກ່ອງຢືນຢັນ */
+.modal{position:fixed;inset:0;z-index:2000;background:rgba(15,27,45,.6);display:grid;place-items:center;padding:20px}
+.modal img{max-width:min(900px,100%);max-height:85vh;border-radius:12px}
+.dialog{background:#fff;border-radius:16px;padding:20px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px}
+.dialog .row{display:flex;gap:8px;justify-content:flex-end}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;z-index:3000;font-size:14px}
+</style>
+</head>
+<body>
+
+<!-- ໜ້າເຂົ້າສູ່ລະບົບ -->
+<section id="loginView" class="login">
+  <form id="loginForm">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="18 18 72 72" aria-hidden="true"><rect x="18" y="18" width="72" height="72" rx="16" fill="#0B5CD6"/><g transform="translate(54 56) scale(.74) translate(-54 -54)"><path d="M54 24c-13.3 0-24 10.7-24 24 0 18 24 37 24 37s24-19 24-37c0-13.3-10.7-24-24-24z" fill="#fff"/><circle cx="54" cy="48" r="14" fill="#FF8A00"/><rect x="51.8" y="38.5" width="4.4" height="12" rx="2.2" fill="#fff"/><circle cx="54" cy="55.6" r="2.6" fill="#fff"/></g></svg>
+      <h1>ໜ້າເຈົ້າໜ້າທີ່</h1>
+    </div>
+    <p style="margin:0;color:var(--muted);font-size:14px">ເຂົ້າສູ່ລະບົບເພື່ອຈັດການລາຍງານບັນຫາ</p>
+    <label for="email">ອີເມວ</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="password">ລະຫັດຜ່ານ</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <p class="err" id="loginErr" role="alert"></p>
+    <button class="btn" id="loginBtn" type="submit">ເຂົ້າສູ່ລະບົບ</button>
+  </form>
+</section>
+
+<!-- ໜ້າຫຼັກຂອງເຈົ້າໜ້າທີ່ -->
+<section id="appView" class="hidden">
+  <header>
+    <div class="logo">
+      <svg width="28" height="28" viewBox="18 18 72 72" aria-hidden="true"><rect x="18" y="18" width="72" height="72" rx="16" fill="#0B5CD6"/><g transform="translate(54 56) scale(.74) translate(-54 -54)"><path d="M54 24c-13.3 0-24 10.7-24 24 0 18 24 37 24 37s24-19 24-37c0-13.3-10.7-24-24-24z" fill="#fff"/><circle cx="54" cy="48" r="14" fill="#FF8A00"/></g></svg>
+      <h1>ລາຍງານດ່ວນ · ເຈົ້າໜ້າທີ່</h1>
+    </div>
+    <span class="who" id="who"></span>
+    <button class="btn ghost" id="refreshBtn">ໂຫຼດໃໝ່</button>
+    <button class="btn ghost" id="logoutBtn">ອອກຈາກລະບົບ</button>
+  </header>
+
+  <div class="stats">
+    <div class="stat"><b id="cAll">0</b><span>ລາຍງານທັງໝົດ</span></div>
+    <div class="stat new"><b id="cNew">0</b><span>ໃໝ່ (ຍັງບໍ່ໄດ້ແກ້)</span></div>
+    <div class="stat prog"><b id="cProg">0</b><span>ກຳລັງແກ້ໄຂ</span></div>
+    <div class="stat done"><b id="cDone">0</b><span>ແກ້ໄຂແລ້ວ</span></div>
+  </div>
+
+  <div class="filters" role="group" aria-label="ກອງຕາມສະຖານະ">
+    <button class="chip" data-f="" aria-pressed="true">ທັງໝົດ</button>
+    <button class="chip" data-f="new" aria-pressed="false">ໃໝ່</button>
+    <button class="chip" data-f="in_progress" aria-pressed="false">ກຳລັງແກ້ໄຂ</button>
+    <button class="chip" data-f="resolved" aria-pressed="false">ແກ້ໄຂແລ້ວ</button>
+    <select id="catFilter" aria-label="ກອງຕາມປະເພດ"><option value="">ທຸກປະເພດ</option></select>
+    <select id="provFilter" aria-label="ກອງຕາມແຂວງ"><option value="">ທຸກແຂວງ</option></select>
+    <input id="search" type="search" placeholder="ຄົ້ນຫາລາຍລະອຽດ, ຊື່, ເບີໂທ, ເມືອງ, ບ້ານ…" aria-label="ຄົ້ນຫາ">
+  </div>
+
+  <main>
+    <div class="list" id="list"></div>
+    <div id="map" aria-label="ແຜນທີ່ລາຍງານ"></div>
+  </main>
+</section>
+
+<div id="photoModal" class="modal hidden" role="dialog" aria-label="ຮູບລາຍງານ"><img id="photoBig" alt="ຮູບລາຍງານ"></div>
+<div id="confirmModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="ຢືນຢັນການລຶບ">
+  <div class="dialog">
+    <b>ລຶບລາຍງານນີ້ບໍ?</b>
+    <span style="font-size:14px;color:var(--muted)">ລຶບແລ້ວຈະເອົາຄືນບໍ່ໄດ້.</span>
+    <div class="row"><button class="btn ghost" id="noDel">ຍົກເລີກ</button><button class="btn" style="background:var(--new)" id="yesDel">ລຶບ</button></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ===== ການຕັ້ງຄ່າ (ຄືກັບໃນແອັບ) =====
+const SUPABASE_URL = 'https://livsxsatmgcnjiyqxvvm.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_DbQdaRk-O7iRuC3rJUy7wg_6VOQgW8Q';
+
+const STATUS = { new: 'ໃໝ່', in_progress: 'ກຳລັງແກ້ໄຂ', resolved: 'ແກ້ໄຂແລ້ວ' };
+const COLORS = { new: '#C62828', in_progress: '#E08A00', resolved: '#1E8E4E' };
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+let reports = [], cats = {}, filter = '', selected = null, map = null, layer = null, pendingDelete = null;
+
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 3000);
+}
+const fmtDate = (d) => new Date(d).toLocaleString('lo-LA', { dateStyle: 'medium', timeStyle: 'short' });
+
+// ===== ເຂົ້າສູ່ລະບົບ =====
+$('loginForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('loginErr').textContent = ''; $('loginBtn').disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: $('email').value.trim(), password: $('password').value });
+  $('loginBtn').disabled = false;
+  if (error) { $('loginErr').textContent = 'ອີເມວ ຫຼື ລະຫັດຜ່ານບໍ່ຖືກຕ້ອງ'; return; }
+  start();
+});
+$('logoutBtn').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('refreshBtn').onclick = () => load();
+
+async function start() {
+  const { data } = await sb.auth.getSession();
+  if (!data.session) return;
+  const email = data.session.user.email;
+  const { data: adm } = await sb.from('admins').select('email').eq('email', email).maybeSingle();
+  if (!adm) {
+    await sb.auth.signOut();
+    $('loginErr').textContent = 'ບັນຊີນີ້ບໍ່ມີສິດເປັນເຈົ້າໜ້າທີ່';
+    return;
+  }
+  $('who').textContent = email;
+  $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
+  if (!map) {
+    map = L.map('map').setView([17.9757, 102.6331], 13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    layer = L.layerGroup().addTo(map);
+  }
+  const { data: c } = await sb.from('categories').select('code,name_lo').order('sort_order');
+  (c || []).forEach((x) => { cats[x.code] = x.name_lo; });
+  $('catFilter').innerHTML = '<option value="">ທຸກປະເພດ</option>' + (c || []).map((x) => `<option value="${esc(x.code)}">${esc(x.name_lo)}</option>`).join('');
+  load();
+}
+
+// ===== ໂຫຼດ ແລະ ສະແດງລາຍງານ =====
+async function load() {
+  const { data, error } = await sb.from('reports').select('*').order('id', { ascending: false }).limit(1000);
+  if (error) { toast('ໂຫຼດຂໍ້ມູນບໍ່ໄດ້: ' + error.message); return; }
+  reports = data || [];
+  const provs = [...new Set(reports.map((r) => r.province).filter(Boolean))].sort();
+  const cur = $('provFilter').value;
+  $('provFilter').innerHTML = '<option value="">ທຸກແຂວງ</option>' + provs.map((p) => `<option value="${esc(p)}" ${p === cur ? 'selected' : ''}>${esc(p)}</option>`).join('');
+  render();
+  setTimeout(() => map.invalidateSize(), 50);
+}
+
+function visible() {
+  const q = $('search').value.trim().toLowerCase();
+  const cat = $('catFilter').value;
+  const prov = $('provFilter').value;
+  return reports.filter((r) => (!filter || r.status === filter) && (!cat || r.category === cat) && (!prov || r.province === prov) &&
+    (!q || [r.description, r.reporter_name, r.reporter_phone, r.district, r.village].some((v) => String(v || '').toLowerCase().includes(q))));
+}
+
+function render() {
+  $('cAll').textContent = reports.length;
+  $('cNew').textContent = reports.filter((r) => r.status === 'new').length;
+  $('cProg').textContent = reports.filter((r) => r.status === 'in_progress').length;
+  $('cDone').textContent = reports.filter((r) => r.status === 'resolved').length;
+
+  const rows = visible();
+  $('list').innerHTML = rows.length ? rows.map((r) => `
+    <article class="item ${selected === r.id ? 'sel' : ''}" id="r${r.id}" data-id="${r.id}">
+      <button class="thumb" data-photo="${esc(r.photo_path)}" aria-label="ເບິ່ງຮູບໃຫຍ່">${r.photo_path ? `<img src="${esc(r.photo_path)}" alt="" loading="lazy">` : ''}</button>
+      <div>
+        <div class="top"><b>#${r.id} · ${esc(cats[r.category] || r.category)}</b><span class="badge ${esc(r.status)}">${esc(STATUS[r.status] || r.status)}</span></div>
+        <p class="desc">${esc(r.description) || '<span style="color:var(--muted)">ບໍ່ມີລາຍລະອຽດ</span>'}</p>
+        <div class="meta">
+          <span>${esc(fmtDate(r.created_at))}</span>
+          ${r.province ? `<span>ທີ່ຢູ່: ${esc([r.village && 'ບ້ານ' + r.village, r.district && 'ເມືອງ' + r.district, r.province].filter(Boolean).join(', '))}</span>` : ''}
+          ${r.reporter_name ? `<span>ຜູ້ລາຍງານ: ${esc(r.reporter_name)}</span>` : ''}
+          ${r.reporter_phone ? `<span>ໂທ: ${esc(r.reporter_phone)}</span>` : ''}
+          <a href="https://www.google.com/maps?q=${Number(r.latitude)},${Number(r.longitude)}" target="_blank" rel="noopener">ເປີດໃນ Google Maps</a>
+        </div>
+        <div class="actions">
+          ${Object.keys(STATUS).map((s) => `<button class="s-${s} ${r.status === s ? 'on' : ''}" data-set="${s}" data-id="${r.id}" aria-pressed="${r.status === s}">${STATUS[s]}</button>`).join('')}
+          <button class="del" data-del="${r.id}">ລຶບ</button>
+        </div>
+      </div>
+    </article>`).join('') : '<div class="empty">ບໍ່ມີລາຍງານທີ່ກົງກັບຕົວກອງ</div>';
+
+  layer.clearLayers();
+  rows.forEach((r) => {
+    L.circleMarker([r.latitude, r.longitude], { radius: selected === r.id ? 11 : 8, color: '#fff', weight: 2, fillColor: COLORS[r.status] || '#0B5CD6', fillOpacity: 1 })
+      .addTo(layer)
+      .bindTooltip(`#${r.id} ${cats[r.category] || r.category}`)
+      .on('click', () => select(r.id, true));
+  });
+}
+
+function select(id, scroll) {
+  selected = id; render();
+  const r = reports.find((x) => x.id === id);
+  if (r) map.panTo([r.latitude, r.longitude]);
+  if (scroll) $('r' + id)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+// ===== ປຸ່ມຕ່າງໆ =====
+document.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+  filter = b.dataset.f;
+  document.querySelectorAll('.chip').forEach((x) => x.setAttribute('aria-pressed', x === b));
+  render();
+}));
+$('catFilter').onchange = render;
+$('provFilter').onchange = render;
+$('search').oninput = render;
+
+$('list').addEventListener('click', async (e) => {
+  const set = e.target.closest('[data-set]');
+  const del = e.target.closest('[data-del]');
+  const photo = e.target.closest('[data-photo]');
+  const item = e.target.closest('.item');
+  if (set) {
+    const id = Number(set.dataset.id), status = set.dataset.set;
+    const { error } = await sb.from('reports').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) return toast('ປ່ຽນສະຖານະບໍ່ໄດ້: ' + error.message);
+    reports.find((r) => r.id === id).status = status;
+    toast('ປ່ຽນເປັນ "' + STATUS[status] + '" ແລ້ວ');
+    render();
+  } else if (del) {
+    pendingDelete = Number(del.dataset.del);
+    $('confirmModal').classList.remove('hidden');
+  } else if (photo) {
+    if (!photo.dataset.photo) return;
+    $('photoBig').src = photo.dataset.photo;
+    $('photoModal').classList.remove('hidden');
+  } else if (item) {
+    select(Number(item.dataset.id), false);
+  }
+});
+$('photoModal').onclick = () => $('photoModal').classList.add('hidden');
+$('noDel').onclick = () => { pendingDelete = null; $('confirmModal').classList.add('hidden'); };
+$('yesDel').onclick = async () => {
+  const id = pendingDelete; $('confirmModal').classList.add('hidden');
+  const { error } = await sb.from('reports').delete().eq('id', id);
+  if (error) return toast('ລຶບບໍ່ໄດ້: ' + error.message);
+  reports = reports.filter((r) => r.id !== id);
+  toast('ລຶບແລ້ວ'); render();
+};
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('photoModal').classList.add('hidden'); $('noDel').click(); } });
+
+start();
+}
+</script>
+</body>
+</html>

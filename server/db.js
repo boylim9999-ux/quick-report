@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
 const STATUSES = ['new', 'in_progress', 'resolved'];
-const LIST_COLS = 'id, category, description, latitude, longitude, photo_path, status, created_at, updated_at';
+const LIST_COLS = 'id, category, description, latitude, longitude, province, district, village, photo_path, status, created_at, updated_at';
 
 // ວັນທີແບບດຽວກັນທັງສອງລະບົບ: "YYYY-MM-DD HH:MM:SS" (UTC)
 const fmt = (d) => (d ? new Date(d).toISOString().slice(0, 19).replace('T', ' ') : d);
@@ -94,9 +94,9 @@ async function sqliteDb() {
     photoPublicUrl: null,
     async createReport(r) {
       const info = db.prepare(
-        `INSERT INTO reports (category, description, latitude, longitude, photo_path, device_id, reporter_name, reporter_phone)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(r.category, r.description, r.latitude, r.longitude, r.photo_path, r.device_id, r.reporter_name, r.reporter_phone);
+        `INSERT INTO reports (category, description, latitude, longitude, province, district, village, photo_path, device_id, reporter_name, reporter_phone)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(r.category, r.description, r.latitude, r.longitude, r.province, r.district, r.village, r.photo_path, r.device_id, r.reporter_name, r.reporter_phone);
       return db.prepare('SELECT * FROM reports WHERE id = ?').get(info.lastInsertRowid);
     },
     async updateStatus(id, status) {

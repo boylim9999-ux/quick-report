@@ -97,3 +97,11 @@ textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 
 .modal h2 { font-size: 17px; }
 .modal p { margin: 0; line-height: 1.6; }
 .mode-badge { margin: 6px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 600; }
+.addr { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px 10px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+.addr label { font-size: 14px; font-weight: 600; }
+.addr .req { color: var(--err); }
+.addr select, .addr input { min-height: 44px; border: 1px solid var(--line); border-radius: 10px; padding: 0 10px; background: #fff; font-size: 15px; width: 100%; }
+.about { margin: 4px 0 0; font-size: 14px; line-height: 1.6; }
+.form + .form { margin-top: 0; }
+.lang-btn { min-width: 44px; height: 36px; border: 1px solid var(--line); border-radius: 18px; background: #fff; color: var(--accent); font-weight: 700; font-size: 13px; padding: 0 10px; margin-right: 4px; }
+.modal h2 + p { margin-top: -4px; }

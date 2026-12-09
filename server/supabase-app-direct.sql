@@ -4,8 +4,8 @@
 grant usage on schema public to anon;
 grant select on categories to anon;
 -- ອ່ານລາຍງານໄດ້ ແຕ່ບໍ່ເຫັນຊື່ ແລະ ເບີໂທຂອງຜູ້ລາຍງານ
-grant select (id, category, description, latitude, longitude, photo_path, status, device_id, created_at, updated_at) on reports to anon;
-grant insert (category, description, latitude, longitude, photo_path, device_id, reporter_name, reporter_phone) on reports to anon;
+grant select (id, category, description, latitude, longitude, province, district, village, photo_path, status, device_id, created_at, updated_at) on reports to anon;
+grant insert (category, description, latitude, longitude, province, district, village, photo_path, device_id, reporter_name, reporter_phone) on reports to anon;
 grant usage, select on all sequences in schema public to anon;
 
 drop policy if exists "app read categories" on categories;

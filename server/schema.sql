@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS reports (
   description     TEXT,
   latitude        REAL NOT NULL,
   longitude       REAL NOT NULL,
+  province        TEXT,                  -- ແຂວງ
+  district        TEXT,                  -- ເມືອງ
+  village         TEXT,                  -- ບ້ານ
   photo_path      TEXT,                  -- /uploads/xxxx.jpg
   status          TEXT NOT NULL DEFAULT 'new'
                   CHECK (status IN ('new','in_progress','resolved')),
