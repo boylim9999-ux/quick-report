@@ -24,7 +24,7 @@ const state = {
   photoBlob: null, photoUrl: '',
   sending: false,
   reports: null, reportsError: false,
-  name: '', phone: '', apiUrl: api.DEFAULT_API,
+  name: '', phone: '', apiUrl: api.DEFAULT_API, mode: 'local',
 };
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -140,6 +140,7 @@ function profileView() {
       <label for="phone">${esc(t('phone'))}</label><input id="phone" type="tel" value="${esc(state.phone)}">
       <label for="apiUrl">${esc(t('serverUrl'))}</label><input id="apiUrl" type="url" value="${esc(state.apiUrl)}">
       <span class="muted small">${esc(t('serverHint'))}</span>
+      <p class="mode-badge">${esc(t('mode_' + state.mode))}</p>
       <div class="btn-row"><button class="btn-primary" id="saveBtn">${esc(t('save'))}</button>
         <button class="btn-ghost" id="testBtn">${esc(t('testConn'))}</button></div>
     </section>
@@ -238,8 +239,9 @@ async function loadReports() {
   if (state.tab === 'reports') render();
 }
 
-function go(tab) {
+async function go(tab) {
   state.tab = tab;
+  state.mode = await api.mode();
   render();
   if (tab === 'reports') loadReports();
 }
@@ -264,7 +266,9 @@ function bind() {
     $('#saveBtn').onclick = async () => {
       state.name = $('#name').value.trim(); state.phone = $('#phone').value.trim(); state.apiUrl = $('#apiUrl').value.trim();
       await Promise.all([api.setSetting('name', state.name), api.setSetting('phone', state.phone), api.setSetting('apiUrl', state.apiUrl)]);
+      state.mode = await api.mode();
       toast(t('saved'), 'ok');
+      render();
     };
     $('#testBtn').onclick = async () => {
       await api.setSetting('apiUrl', $('#apiUrl').value.trim());
@@ -279,6 +283,7 @@ function bind() {
   state.name = await api.getSetting('name');
   state.phone = await api.getSetting('phone');
   state.apiUrl = await api.getSetting('apiUrl', api.DEFAULT_API);
+  state.mode = await api.mode();
   render();
   locate(true);
   try {

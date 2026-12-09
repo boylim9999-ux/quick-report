@@ -42,6 +42,11 @@ on conflict (code) do nothing;
 alter table categories enable row level security;
 alter table reports    enable row level security;
 
+-- ໃຫ້ສິດເຊີບເວີ (service_role) ອ່ານ/ຂຽນຕາຕະລາງຜ່ານ Data API
+grant usage on schema public to service_role;
+grant all on table categories, reports to service_role;
+grant usage, select on all sequences in schema public to service_role;
+
 -- ບ່ອນເກັບຮູບ (public = ເປີດເບິ່ງຮູບໄດ້ຜ່ານລິ້ງ)
 insert into storage.buckets (id, name, public) values ('photos', 'photos', true)
 on conflict (id) do nothing;
