@@ -15,6 +15,43 @@ const APP_VERSION = '1.1';
 const FALLBACK_CATS = ['road', 'traffic_light', 'water_leak', 'drain', 'garbage', 'streetlight', 'flood', 'other'];
 const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTR = '&copy; OpenStreetMap';
+// ພາບດາວທຽມ (ຟຣີ, ບໍ່ຕ້ອງມີ key) / free satellite imagery
+const SAT = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const SAT_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+const SAT_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
+let baseMode = 'map'; // 'map' | 'sat'
+
+// ເພີ່ມແຜນທີ່ພື້ນ + ປຸ່ມສະຫຼັບ ແຜນທີ່ / ດາວທຽມ
+function addBaseLayers(m, position = 'topleft') {
+  const street = L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR });
+  const sat = L.layerGroup([
+    L.tileLayer(SAT, { maxZoom: 19, maxNativeZoom: 18, attribution: SAT_ATTR }),
+    L.tileLayer(SAT_LABELS, { maxZoom: 19, maxNativeZoom: 18 }),
+  ]);
+  const apply = () => {
+    if (baseMode === 'sat') { m.removeLayer(street); sat.addTo(m); }
+    else { m.removeLayer(sat); street.addTo(m); }
+  };
+  apply();
+  const Ctl = L.Control.extend({
+    onAdd() {
+      const b = L.DomUtil.create('button', 'map-toggle');
+      b.type = 'button';
+      const label = () => { b.textContent = baseMode === 'sat' ? '🗺 ' + t('mapView') : '🛰 ' + t('satView'); };
+      label();
+      L.DomEvent.disableClickPropagation(b);
+      L.DomEvent.on(b, 'click', (e) => {
+        L.DomEvent.stop(e);
+        baseMode = baseMode === 'sat' ? 'map' : 'sat';
+        try { localStorage.setItem('baseMode', baseMode); } catch {}
+        apply(); label();
+      });
+      return b;
+    },
+  });
+  new Ctl({ position }).addTo(m);
+}
+try { if (localStorage.getItem('baseMode') === 'sat') baseMode = 'sat'; } catch {}
 
 const state = {
   tab: 'home',
@@ -80,6 +117,15 @@ function homeView() {
     </section>
 
     <section class="block">
+      <div class="row-head"><h2>${esc(t('selectCategory'))}</h2>
+        <button class="link" id="seeAll">${esc(t(state.showAllCats ? 'showLess' : 'seeAll'))}</button></div>
+      <div class="cats ${state.showAllCats ? 'wrap' : ''}">
+        ${cats.map((c) => `<button class="cat ${state.cat === c ? 'on' : ''}" data-cat="${c}" aria-pressed="${state.cat === c}">
+          ${catIcon[c] || catIcon.other}<span>${esc(t('cat_' + c))}</span></button>`).join('')}
+      </div>
+    </section>
+
+    <section class="block">
       <div class="row-head"><h2>${esc(t('address'))}</h2>
         <span class="muted small" id="addrHint">${esc(t(state.addrLooking ? 'addrLooking' : 'addrAuto'))}</span></div>
       <div class="addr">
@@ -92,15 +138,6 @@ function homeView() {
         <input id="district" maxlength="60" value="${esc(state.district)}" placeholder="${esc(t('districtPh'))}">
         <label for="village">${esc(t('village'))}</label>
         <input id="village" maxlength="60" value="${esc(state.village)}" placeholder="${esc(t('villagePh'))}">
-      </div>
-    </section>
-
-    <section class="block">
-      <div class="row-head"><h2>${esc(t('selectCategory'))}</h2>
-        <button class="link" id="seeAll">${esc(t(state.showAllCats ? 'showLess' : 'seeAll'))}</button></div>
-      <div class="cats ${state.showAllCats ? 'wrap' : ''}">
-        ${cats.map((c) => `<button class="cat ${state.cat === c ? 'on' : ''}" data-cat="${c}" aria-pressed="${state.cat === c}">
-          ${catIcon[c] || catIcon.other}<span>${esc(t('cat_' + c))}</span></button>`).join('')}
       </div>
     </section>
 
@@ -183,7 +220,7 @@ function render() {
 function initHomeMap() {
   const center = state.lat != null ? [state.lat, state.lng] : VIENTIANE;
   const m = L.map('homeMap', { zoomControl: false, attributionControl: true }).setView(center, 16);
-  L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR }).addTo(m);
+  addBaseLayers(m, 'topleft');
   const halo = L.circle(center, { radius: 60, color: '#0B5CD6', weight: 0, fillOpacity: 0.15 }).addTo(m);
   const dot = L.circleMarker(center, { radius: 8, color: '#fff', weight: 3, fillColor: '#0B5CD6', fillOpacity: 1 }).addTo(m);
   // ແຕະແຜນທີ່ເພື່ອປ່ຽນຕຳແໜ່ງ / tap the map to move the pin
@@ -193,7 +230,7 @@ function initHomeMap() {
 
 async function initAllMap() {
   const m = L.map('allMap').setView(VIENTIANE, 13);
-  L.tileLayer(TILE, { maxZoom: 19, attribution: ATTR }).addTo(m);
+  addBaseLayers(m, 'topright');
   maps.push(m);
   try {
     const rows = await api.listReports({ limit: 500 });

@@ -194,7 +194,13 @@ async function start() {
   $('loginView').classList.add('hidden'); $('appView').classList.remove('hidden');
   if (!map) {
     map = L.map('map').setView([17.9757, 102.6331], 13);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+    const street = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
+    const sat = L.layerGroup([
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18 }),
+    ]);
+    street.addTo(map);
+    L.control.layers({ '🗺 ແຜນທີ່': street, '🛰 ດາວທຽມ': sat }, null, { collapsed: false }).addTo(map);
     layer = L.layerGroup().addTo(map);
   }
   const { data: c } = await sb.from('categories').select('code,name_lo').order('sort_order');
