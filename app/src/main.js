@@ -7,11 +7,11 @@ import { Geolocation } from '@capacitor/geolocation';
 import { t, setLang, getLang } from './i18n.js';
 import { icon, catIcon } from './icons.js';
 import * as api from './api.js';
-import { PROVINCES, reverseGeocode } from './address.js';
+import { PROVINCES, DISTRICTS, reverseGeocode, matchDistrict, matchVillage } from './address.js';
 
 // ຈຸດເລີ່ມຕົ້ນ: ນະຄອນຫຼວງວຽງຈັນ / default centre: Vientiane
 const VIENTIANE = [17.9757, 102.6331];
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const FALLBACK_CATS = ['road', 'traffic_light', 'water_leak', 'drain', 'garbage', 'streetlight', 'flood', 'other'];
 const TILE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const ATTR = '&copy; OpenStreetMap';
@@ -60,6 +60,7 @@ const state = {
   cat: 'road',
   desc: '',
   province: '', district: '', village: '', addrEdited: false, addrLooking: false,
+  villageList: [], villageOther: false, villageLoading: false,
   lat: null, lng: null, locStatus: 'locating',
   photoBlob: null, photoUrl: '',
   sending: false,
@@ -128,17 +129,7 @@ function homeView() {
     <section class="block">
       <div class="row-head"><h2>${esc(t('address'))}</h2>
         <span class="muted small" id="addrHint">${esc(t(state.addrLooking ? 'addrLooking' : 'addrAuto'))}</span></div>
-      <div class="addr">
-        <label for="province">${esc(t('province'))} <span class="req">*</span></label>
-        <select id="province">
-          <option value="">${esc(t('chooseProvince'))}</option>
-          ${PROVINCES.map(([lo, en]) => `<option value="${esc(lo)}" ${state.province === lo ? 'selected' : ''}>${esc(getLang() === 'lo' ? lo : en)}</option>`).join('')}
-        </select>
-        <label for="district">${esc(t('district'))} <span class="req">*</span></label>
-        <input id="district" maxlength="60" value="${esc(state.district)}" placeholder="${esc(t('districtPh'))}">
-        <label for="village">${esc(t('village'))}</label>
-        <input id="village" maxlength="60" value="${esc(state.village)}" placeholder="${esc(t('villagePh'))}">
-      </div>
+      <div class="addr" id="addrBox">${addrFields()}      </div>
     </section>
 
     <section class="block">
@@ -185,7 +176,7 @@ function reportsView() {
       <div class="grow"><div class="row-head"><b>${esc(t('cat_' + r.category))}</b>${statusBadge(r.status)}</div>
       <p>${esc(r.description || '')}</p>
       ${r.province ? `<span class="muted small">${esc([r.village && t('village') + ' ' + r.village, r.district && t('district') + ' ' + r.district, r.province].filter(Boolean).join(', '))}</span><br>` : ''}
-      <span class="muted small">${esc(new Date(r.created_at.replace(' ', 'T') + 'Z').toLocaleString(getLang() === 'lo' ? 'lo-LA' : 'en-GB'))}</span></div>
+      <span class="muted small">${esc(fmtDate(r.created_at))}</span></div>
     </article>`).join('');
   return `<main class="content"><h2 class="page-h">${esc(t('myReports'))}</h2>${body}</main>`;
 }
@@ -198,7 +189,7 @@ function showAbout() {
   const wrap = document.createElement('div');
   wrap.className = 'modal-bg';
   wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(t('about'))}">
-    <h2>${esc(t('about'))}</h2><p>${esc(t('aboutText'))}</p>
+    <h2>${esc(t('about'))}</h2><p>${esc(t('aboutText')).replace(/\n/g, '<br>').replace('020 5546 4639', '<a href="tel:02055464639">020 5546 4639</a>')}</p>
     <h2>${esc(t('privacy'))}</h2><p style="white-space:pre-line">${esc(t('privacyText'))}</p>
     <p class="muted small">${esc(t('version'))} ${APP_VERSION}</p>
     <button class="btn-primary">${esc(t('close'))}</button></div>`;
@@ -207,6 +198,75 @@ function showAbout() {
 }
 
 /* ---------- render ---------- */
+// ຊ່ອງ ແຂວງ / ເມືອງ / ບ້ານ (ເລືອກຈາກລາຍການ)
+function addrFields() {
+  const lo = getLang() === 'lo';
+  const dists = DISTRICTS[state.province] || [];
+  const vl = state.villageList;
+  const showOther = state.villageOther || (state.district && !state.villageLoading && vl.length === 0);
+  return `
+        <label for="province">${esc(t('province'))} <span class="req">*</span></label>
+        <select id="province">
+          <option value="">${esc(t('chooseProvince'))}</option>
+          ${PROVINCES.map(([plo, en]) => `<option value="${esc(plo)}" ${state.province === plo ? 'selected' : ''}>${esc(lo ? plo : en)}</option>`).join('')}
+        </select>
+        <label for="district">${esc(t('district'))} <span class="req">*</span></label>
+        <select id="district" ${state.province ? '' : 'disabled'}>
+          <option value="">${esc(t(state.province ? 'chooseDistrict' : 'provinceFirst'))}</option>
+          ${dists.map((d) => `<option value="${esc(d)}" ${state.district === d ? 'selected' : ''}>${esc(t('district'))} ${esc(d)}</option>`).join('')}
+        </select>
+        <label for="village">${esc(t('village'))}</label>
+        <div class="vill">
+          ${vl.length || state.villageLoading ? `<select id="village" ${state.district ? '' : 'disabled'}>
+            <option value="">${esc(t(state.villageLoading ? 'villageLoading' : 'chooseVillage'))}</option>
+            ${vl.map((v) => `<option value="${esc(v)}" ${!state.villageOther && state.village === v ? 'selected' : ''}>${esc(t('village'))} ${esc(v)}</option>`).join('')}
+            <option value="__other" ${state.villageOther ? 'selected' : ''}>${esc(t('otherVillage'))}</option>
+          </select>` : ''}
+          ${showOther || !state.district ? `<input id="villageOther" maxlength="60" value="${esc(state.villageOther || !vl.length ? state.village : '')}" placeholder="${esc(t('villagePh'))}" ${state.district ? '' : 'disabled'}>` : ''}
+        </div>`;
+}
+function renderAddr() {
+  const box = $('#addrBox');
+  if (!box) return;
+  box.innerHTML = addrFields();
+  bindAddr();
+}
+async function loadVillages(guess = '') {
+  state.villageList = []; state.villageLoading = !!state.district;
+  renderAddr();
+  const list = state.district ? await api.listVillages(state.province, state.district) : [];
+  state.villageList = list; state.villageLoading = false;
+  if (guess) {
+    const hit = matchVillage(list, guess);
+    state.village = hit || guess;
+    state.villageOther = !hit && list.length > 0;
+  }
+  renderAddr();
+}
+function bindAddr() {
+  const p = $('#province'), d = $('#district'), v = $('#village'), o = $('#villageOther');
+  if (p) p.onchange = (e) => {
+    state.province = e.target.value; state.district = ''; state.village = ''; state.villageOther = false;
+    state.villageList = []; state.addrEdited = true; renderAddr();
+  };
+  if (d) d.onchange = (e) => {
+    state.district = e.target.value; state.village = ''; state.villageOther = false; state.addrEdited = true; loadVillages();
+  };
+  if (v) v.onchange = (e) => {
+    state.addrEdited = true;
+    if (e.target.value === '__other') { state.villageOther = true; state.village = ''; renderAddr(); $('#villageOther')?.focus(); }
+    else { state.villageOther = false; state.village = e.target.value; renderAddr(); }
+  };
+  if (o) o.oninput = (e) => { state.village = e.target.value; state.addrEdited = true; };
+}
+
+// ວັນທີແບບ ວັນ/ເດືອນ/ປີ ຊົ່ວໂມງ:ນາທີ (ເວລາໃນໂທລະສັບ)
+function fmtDate(v) {
+  const d = new Date(String(v).replace(' ', 'T') + (String(v).includes('Z') || String(v).includes('+') ? '' : 'Z'));
+  if (isNaN(d)) return v || '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 function render() {
   maps.forEach((m) => m.remove());
   maps = [];
@@ -257,14 +317,12 @@ function lookupAddress(lat, lng) {
     state.addrLooking = true; updateAddrHint();
     const a = await reverseGeocode(lat, lng);
     state.addrLooking = false;
-    if (a && !state.addrEdited) {
-      state.province = a.province || state.province;
-      state.district = a.district || state.district;
-      state.village = a.village || state.village;
-      if (state.tab === 'home') {
-        const set = (id, v) => { const el = $('#' + id); if (el) el.value = v; };
-        set('province', state.province); set('district', state.district); set('village', state.village);
-      }
+    if (a && !state.addrEdited && a.province) {
+      state.province = a.province;
+      state.district = matchDistrict(a.province, a.district);
+      state.village = ''; state.villageOther = false;
+      if (state.district) await loadVillages(a.village);
+      else renderAddr();
     }
     updateAddrHint();
   }, 600);
@@ -303,7 +361,7 @@ function setPhoto(blob) {
 async function submit() {
   if (!state.photoBlob) return toast(t('needPhoto'), 'err');
   if (state.lat == null) return toast(t('needLocation'), 'err');
-  if (!state.province || !state.district.trim()) return toast(t('needAddress'), 'err');
+  if (!state.province || !state.district) return toast(t('needAddress'), 'err');
   state.sending = true; render();
   try {
     await api.createReport({ category: state.cat, description: state.desc, lat: state.lat, lng: state.lng, photoBlob: state.photoBlob, name: state.name.trim(), phone: state.phone.trim(),
@@ -348,9 +406,7 @@ function bind() {
     $('#tips').onclick = () => modal(t('photoTips'), t('tipsText'));
     $('#cName').oninput = (e) => { state.name = e.target.value; api.setSetting('name', state.name.trim()); };
     $('#cPhone').oninput = (e) => { state.phone = e.target.value; api.setSetting('phone', state.phone.trim()); };
-    $('#province').onchange = (e) => { state.province = e.target.value; state.addrEdited = true; };
-    $('#district').oninput = (e) => { state.district = e.target.value; state.addrEdited = true; };
-    $('#village').oninput = (e) => { state.village = e.target.value; state.addrEdited = true; };
+    bindAddr();
     $('#photoBtn').onclick = takePhoto;
     $('#fileInput').onchange = (e) => e.target.files[0] && setPhoto(e.target.files[0]);
     $('#locateBtn').onclick = () => locate(true);

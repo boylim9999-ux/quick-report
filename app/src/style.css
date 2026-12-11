@@ -109,3 +109,5 @@ textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 
 /* ປຸ່ມສະຫຼັບ ແຜນທີ່ / ດາວທຽມ */
 .map-toggle{background:#fff;border:0;border-radius:12px;padding:8px 12px;font:inherit;font-size:14px;font-weight:600;color:#0B5CD6;box-shadow:0 2px 8px rgba(0,0,0,.18);cursor:pointer;min-height:40px}
 .map-toggle:active{transform:scale(.97)}
+.addr .vill{display:flex;flex-direction:column;gap:8px;min-width:0}
+.addr select:disabled,.addr input:disabled{opacity:.55}

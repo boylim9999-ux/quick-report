@@ -137,3 +137,25 @@ export async function createReport({ category, description, lat, lng, photoBlob,
 }
 
 export const photoUrl = async (p) => (!p ? '' : /^(https?:|data:)/.test(p) ? p : (await base()) + p);
+
+// ລາຍຊື່ບ້ານ ຂອງເມືອງໜຶ່ງ: ຈາກຕາຕະລາງ villages + ບ້ານທີ່ເຄີຍມີຄົນລາຍງານ
+const villageCache = {};
+export async function listVillages(province, district) {
+  if (!province || !district) return [];
+  const key = province + '|' + district;
+  if (villageCache[key]) return villageCache[key];
+  const names = new Set();
+  if (sb) {
+    try {
+      const { data } = await sb.from('villages').select('name').eq('province', province).eq('district', district).limit(2000);
+      (data || []).forEach((r) => r.name && names.add(r.name.trim()));
+    } catch {}
+    try {
+      const { data } = await sb.from('reports').select('village').eq('province', province).eq('district', district).neq('village', '').limit(1000);
+      (data || []).forEach((r) => r.village && names.add(r.village.trim()));
+    } catch {}
+  }
+  const list = [...names].filter(Boolean).sort((a, b) => a.localeCompare(b, 'lo'));
+  villageCache[key] = list;
+  return list;
+}
